@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Structured Hiring System</title>
+  <style>
+    body { font-family: Arial; margin: 40px; }
+    input, button { margin: 5px; padding: 6px; }
+    .section { margin-top: 25px; padding: 15px; border: 1px solid #ccc; }
+
+    table {
+      border-collapse: collapse;
+      width: 70%;
+      margin-top: 15px;
+    }
+
+    th {
+      background-color: #f2f2f2;
+    }
+
+    th, td {
+      padding: 8px;
+      text-align: center;
+    }
+  </style>
+</head>
+
+<body>
+
+<h2>Structured Expert Evaluation System</h2>
+
+<!-- ================= COMPANY REQUIREMENTS ================= -->
+<div class="section">
+  <h3>Step 1: Company Job Requirements</h3>
+
+  Required Skills (comma separated):  
+  <input type="text" id="companySkills" placeholder="REST API,SQL,System Design"><br>
+
+  Minimum Skill Rating (1-5):  
+  <input type="number" id="minRating" min="1" max="5"><br>
+
+  Minimum Final Score:  
+  <input type="number" id="minFinal"><br>
+
+  <button onclick="saveCompany()">Save Requirements</button>
+
+  <p id="companyStatus"></p>
+</div>
+
+<!-- ================= CANDIDATE INFO ================= -->
+<div class="section" id="candidateSection" style="display:none;">
+  <h3>Step 2: Candidate Information</h3>
+
+  Candidate Name:
+  <input type="text" id="candidateName"><br>
+
+  Skill Name:
+  <input type="text" id="skillName">
+
+  Rating (1-5):
+  <input type="number" id="skillRating" min="1" max="5">
+
+  <button onclick="addSkill()">Add Skill</button>
+
+  <ul id="skillList"></ul>
+
+  <button onclick="evaluateSkills()">Evaluate Skills</button>
+
+  <p id="skillResult"></p>
+</div>
+
+<!-- ================= GITHUB ================= -->
+<div class="section" id="githubSection" style="display:none;">
+  <h3>Step 3: GitHub Evaluation</h3>
+
+  GitHub URL:
+  <input type="text" id="githubUrl">
+
+  <button onclick="evaluateGithub()">Check GitHub</button>
+
+  <p id="githubResult"></p>
+</div>
+
+<!-- ================= FINAL ================= -->
+<div class="section" id="finalSection" style="display:none;">
+  <h3>Final Recommendation</h3>
+  <button onclick="finalEvaluation()">Generate Result</button>
+  <h2 id="finalResult"></h2>
+</div>
+
+<!-- ================= COMPANY DASHBOARD ================= -->
+<div class="section">
+  <h3>Company Dashboard</h3>
+
+  <table border="1" id="dashboardTable">
+    <tr>
+      <th>Candidate</th>
+      <th>Skill Score</th>
+      <th>GitHub Score</th>
+      <th>Final Score</th>
+      <th>Status</th>
+    </tr>
+  </table>
+</div>
+
+<script>
+
+let company = {};
+let candidateSkills = [];
+let skillScore = 0;
+let githubScore = 0;
+
+let evaluatedCandidates = [];
+
+// ================= SAVE COMPANY =================
+function saveCompany() {
+
+  company.skills = document.getElementById("companySkills")
+    .value.split(",")
+    .map(s => s.trim().toLowerCase());
+
+  company.minRating = parseInt(document.getElementById("minRating").value);
+  company.minFinal = parseInt(document.getElementById("minFinal").value);
+
+  document.getElementById("companyStatus").innerHTML =
+    "Requirements Saved ✔";
+
+  document.getElementById("candidateSection").style.display = "block";
+}
+
+// ================= ADD SKILL =================
+function addSkill() {
+
+  let name = document.getElementById("skillName").value;
+  let rating = parseInt(document.getElementById("skillRating").value);
+
+  if (!name || !rating) return;
+
+  candidateSkills.push({ name: name.toLowerCase(), rating });
+
+  let li = document.createElement("li");
+  li.innerText = name + " - " + rating;
+  document.getElementById("skillList").appendChild(li);
+
+  document.getElementById("skillName").value = "";
+  document.getElementById("skillRating").value = "";
+}
+
+// ================= SKILL EVALUATION =================
+function evaluateSkills() {
+
+  let matched = 0;
+
+  candidateSkills.forEach(skill => {
+    if (
+      company.skills.includes(skill.name) &&
+      skill.rating >= company.minRating
+    ) {
+      matched++;
+    }
+  });
+
+  skillScore = (matched / company.skills.length) * 100;
+
+  if (skillScore >= 60) {
+    document.getElementById("skillResult").innerHTML =
+      "Passed Skill Stage ✔ Score: " + skillScore.toFixed(2) + "%";
+
+    document.getElementById("githubSection").style.display = "block";
+  } else {
+    document.getElementById("skillResult").innerHTML =
+      "Rejected at Skill Stage ❌";
+  }
+}
+
+// ================= GITHUB EVALUATION =================
+async function evaluateGithub() {
+
+  let url = document.getElementById("githubUrl").value;
+
+  if (!url.includes("github.com")) {
+    alert("Enter valid GitHub URL");
+    return;
+  }
+
+  let username = url.split("github.com/")[1].split("/")[0];
+
+  let response = await fetch(
+    "https://api.github.com/users/" + username + "/repos"
+  );
+
+  let repos = await response.json();
+
+  if (!Array.isArray(repos)) {
+    document.getElementById("githubResult").innerHTML =
+      "Invalid GitHub User ❌";
+    return;
+  }
+
+  let languagesUsed = new Set();
+
+  repos.forEach(repo => {
+    if (repo.language)
+      languagesUsed.add(repo.language.toLowerCase());
+  });
+
+  let matched = 0;
+
+  languagesUsed.forEach(lang => {
+    company.skills.forEach(req => {
+      if (
+        lang.includes(req) ||
+        req.includes(lang)
+      ) {
+        matched++;
+      }
+    });
+  });
+
+  githubScore =
+    (matched / company.skills.length) * 100;
+
+  document.getElementById("githubResult").innerHTML =
+    "Languages Found: " +
+    Array.from(languagesUsed).join(", ") +
+    "<br>Tech Match Score: " +
+    githubScore.toFixed(2) + "%";
+
+  if (githubScore >= 50)
+    document.getElementById("finalSection").style.display = "block";
+  else
+    document.getElementById("githubResult").innerHTML +=
+      "<br>❌ Rejected at GitHub Stage";
+}
+
+// ================= FINAL EVALUATION =================
+function finalEvaluation() {
+
+  let candidateName =
+    document.getElementById("candidateName").value;
+
+  if (!candidateName) {
+    alert("Enter candidate name");
+    return;
+  }
+
+  let finalScore =
+    (0.5 * skillScore) +
+    (0.5 * githubScore);
+
+  let result = "";
+
+  if (finalScore >= company.minFinal)
+    result = "Strongly Recommended ✅";
+  else
+    result = "Not Suitable ❌";
+
+  document.getElementById("finalResult").innerHTML =
+    "Final Score: " + finalScore.toFixed(2) +
+    "<br>" + result;
+
+  evaluatedCandidates.push({
+    name: candidateName,
+    skill: skillScore.toFixed(2),
+    github: githubScore.toFixed(2),
+    final: finalScore.toFixed(2),
+    status: result
+  });
+
+  updateDashboard();
+  resetCandidateForm();
+}
+
+// ================= UPDATE DASHBOARD =================
+function updateDashboard() {
+
+  let table = document.getElementById("dashboardTable");
+
+  table.innerHTML = `
+    <tr>
+      <th>Candidate</th>
+      <th>Skill Score</th>
+      <th>GitHub Score</th>
+      <th>Final Score</th>
+      <th>Status</th>
+    </tr>
+  `;
+
+  evaluatedCandidates.forEach(candidate => {
+
+    let row = table.insertRow();
+
+    row.insertCell(0).innerText = candidate.name;
+    row.insertCell(1).innerText = candidate.skill + "%";
+    row.insertCell(2).innerText = candidate.github + "%";
+    row.insertCell(3).innerText = candidate.final;
+    row.insertCell(4).innerText = candidate.status;
+  });
+}
+
+// ================= RESET FORM FOR NEXT CANDIDATE =================
+function resetCandidateForm() {
+  candidateSkills = [];
+  skillScore = 0;
+  githubScore = 0;
+
+  document.getElementById("skillList").innerHTML = "";
+  document.getElementById("skillResult").innerHTML = "";
+  document.getElementById("githubResult").innerHTML = "";
+  document.getElementById("finalResult").innerHTML = "";
+  document.getElementById("candidateName").value = "";
+  document.getElementById("githubUrl").value = "";
+
+  document.getElementById("githubSection").style.display = "none";
+  document.getElementById("finalSection").style.display = "none";
+}
+
+</script>
+
+</body>
+</html>
